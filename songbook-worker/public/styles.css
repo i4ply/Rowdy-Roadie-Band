@@ -396,9 +396,10 @@ td.yt {
 
 /* A free-form note per song. The box is always there to type into, but it stays
    quiet — no visible border, a dash when empty — until it is used or hovered,
-   so a blank column does not read as a form waiting to be filled in. */
+   so a blank column does not read as a form waiting to be filled in. It is wide
+   enough that the longest note reads in three lines rather than a tall ribbon. */
 td.notes {
-  width: 10rem;
+  width: 18rem;
 }
 
 /* Key, tempo and the date all sort and read right-aligned; the date cell is the
@@ -436,6 +437,17 @@ td.added-cell {
   border-color: var(--accent);
   background: #0d1119;
   outline: none;
+}
+
+/* The note in the song table wraps onto as many lines as it needs, instead of
+   hiding the rest of a long note past the edge of a single-line box. Its
+   height is set from its content in app.js, and the row grows with it, so the
+   note reads in full while every column keeps its width. */
+.note-input.note-wrap {
+  display: block;
+  overflow: hidden;
+  resize: none;
+  white-space: pre-wrap;
 }
 
 .empty {
@@ -926,11 +938,12 @@ td.actions button.chart.has-chart {
 
 /* Card list on narrower windows ------------------------------------------ */
 
-/* A laptop window is not wide enough for eight columns at full size: below
-   this the song list becomes one card per song instead of a table that scrolls
-   sideways. The title leads, the small facts follow it on one line, then the
-   note and the buttons. */
-@media (max-width: 72rem) {
+/* A window narrower than this is not wide enough for eight columns plus a note
+   column wide enough to read: the note would be squeezed into a tall ribbon.
+   Below it the song list becomes one card per song instead of a table that
+   scrolls sideways. The title leads, the small facts follow it on one line,
+   then the note and the buttons. */
+@media (max-width: 84rem) {
   .sort-picker {
     display: inline-flex;
   }

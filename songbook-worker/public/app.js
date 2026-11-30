@@ -86,9 +86,9 @@ function youTubeLink(url, title) {
   return link;
 }
 
-function makeInput(value, className, attributes = {}) {
-  const field = document.createElement('input');
-  field.type = 'text';
+function makeInput(value, className, attributes = {}, tag = 'input') {
+  const field = document.createElement(tag);
+  if (tag === 'input') field.type = 'text';
   field.value = value ?? '';
   field.className = className;
   for (const [name, attributeValue] of Object.entries(attributes)) {
@@ -364,13 +364,16 @@ function saveNotes(song, field) {
       for (const entry of activeSetlist?.songs ?? []) {
         if (entry.song?.id === song.id) entry.song.notes = song.notes;
       }
-      for (const box of document.querySelectorAll(`input.note-input[data-song-id="${song.id}"]`)) {
-        if (box !== field) box.value = song.notes ?? '';
+      for (const box of document.querySelectorAll(`.note-input[data-song-id="${song.id}"]`)) {
+        if (box === field) continue;
+        box.value = song.notes ?? '';
+        growNote(box);
       }
       setStatus(`Saved the note on “${song.title}”.`, 'success');
     })
     .catch(error => {
       field.value = song.notes ?? '';
+      growNote(field);
       setStatus(error?.message || 'Could not reach the server. Try again.', 'error');
     })
     .finally(() => {
@@ -378,15 +381,42 @@ function saveNotes(song, field) {
     });
 }
 
+// A note box that wraps grows to fit what is in it, rather than hiding the rest
+// of a long note past the edge. The table row grows with it, so a note is never
+// cut off mid-word. Boxes that stay on one line ignore this.
+function growNote(field) {
+  if (!field.classList.contains('note-wrap') || !field.isConnected) return;
+  field.style.height = 'auto';
+  // scrollHeight measures the content and its padding but not the border, which
+  // a bordered box still counts in its own height.
+  const border = field.offsetHeight - field.clientHeight;
+  field.style.height = `${field.scrollHeight + border}px`;
+}
+
+window.addEventListener('resize', () => {
+  for (const box of document.querySelectorAll('.note-input.note-wrap')) growNote(box);
+});
+
 // The box names itself where there is no column heading above it, so an empty
 // note in a setlist row is not just a dash with no explanation.
-function notesField(song, placeholder = '—') {
-  const field = makeInput(song.notes, 'note-input', {
-    maxlength: '500',
-    placeholder,
-    'aria-label': `Notes, etc for ${song.title}`,
-    title: 'Anything worth remembering — capo, ending, who counts it in',
-  });
+// `wraps` is for the song table, whose notes are long enough to need more than
+// one line; a setlist row keeps its single-line box.
+function notesField(song, placeholder = '—', { wraps = false } = {}) {
+  const field = makeInput(
+    song.notes,
+    wraps ? 'note-input note-wrap' : 'note-input',
+    {
+      maxlength: '500',
+      placeholder,
+      'aria-label': `Notes, etc for ${song.title}`,
+      title: 'Anything worth remembering — capo, ending, who counts it in',
+    },
+    wraps ? 'textarea' : 'input',
+  );
+  if (wraps) {
+    field.rows = 1;
+    field.addEventListener('input', () => growNote(field));
+  }
   field.dataset.songId = String(song.id);
   field.addEventListener('change', () => saveNotes(song, field));
   field.addEventListener('keydown', event => {
@@ -643,7 +673,8 @@ function songRow(song, used = new Set()) {
 
   const notes = document.createElement('td');
   notes.className = 'notes';
-  notes.append(notesField(song));
+  const noteField = notesField(song, '—', { wraps: true });
+  notes.append(noteField);
 
   const actions = document.createElement('td');
   actions.className = 'actions';
@@ -787,6 +818,9 @@ function renderSongs() {
 
   const usedIds = new Set((activeSetlist?.songs ?? []).map(entry => entry.song.id));
   for (const song of visible) rows.append(songRow(song, usedIds));
+  // The rows are in the page now, which is when their notes can be measured and
+  // grown to fit. A box measured before it is mounted has no height to fit to.
+  for (const box of rows.querySelectorAll('.note-input.note-wrap')) growNote(box);
   syncSortIndicators();
 }
 
