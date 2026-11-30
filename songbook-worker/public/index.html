@@ -152,6 +152,35 @@
           This setlist is empty. Use the Add button on a song above.
         </p>
       </section>
+
+      <!-- The band's own lyrics, with their chords on the lines above them.
+           One block of text per song, kept exactly as typed. -->
+      <dialog id="chart-dialog" class="chart-dialog">
+        <form id="chart-form" autocomplete="off">
+          <h2 id="chart-heading">Chart</h2>
+          <p class="hint">
+            Write the lyrics below, with each chord on the line above the word it
+            lands on. It is stored exactly as typed and printed in a monospaced
+            font, so the spacing you see here is the spacing that comes out.
+          </p>
+          <label class="sr-only" for="chart-text">Lyrics and chords</label>
+          <textarea
+            id="chart-text"
+            maxlength="6000"
+            spellcheck="false"
+            wrap="off"
+            placeholder="G&#10;Well, the south side of Chicago&#10;A7&#10;is the baddest part of town"
+          ></textarea>
+          <p id="chart-status" role="status" aria-live="polite"></p>
+          <div class="chart-actions">
+            <button id="chart-save" type="submit">Save chart</button>
+            <button id="chart-cancel" class="cancel" type="button">Cancel</button>
+            <a id="chart-print" class="button" href="#" target="_blank" rel="noopener"
+              >Print chart</a
+            >
+          </div>
+        </form>
+      </dialog>
     </main>
     <script src="/app.js" type="module"></script>
   </body>

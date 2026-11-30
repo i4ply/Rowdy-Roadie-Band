@@ -32,6 +32,8 @@ export function libraryJson(songs, setlists = [], exportedAt = new Date().toISOS
         spotifyUrl: song.spotifyUrl ?? null,
         youtubeUrl: song.youtubeUrl ?? null,
         notes: song.notes ?? null,
+        // A backup carries the band's charts, so importing one puts them back.
+        lyrics: song.lyrics ?? null,
         createdAt: song.createdAt ?? null,
       })),
       // Setlist songs are named rather than numbered: ids change on a restore,
@@ -364,4 +366,143 @@ export function libraryPrintPage(songs, heading = 'The Rowdy Roadie Band Song Li
     emptyMessage: 'No songs in the list yet.',
     artist: true,
   });
+}
+
+// One song's chart on its own page, for a music stand. The band writes the
+// lyrics with the chords on the lines above them, so the block is monospaced
+// and its spacing is kept exactly — the spaces are the layout, and reflowing
+// them would drop every chord off the word it belongs to. The type size is
+// remembered separately from the song list, because a chart needs smaller type
+// than a list of titles.
+export function songChartPage(song) {
+  const meta = [
+    song.artist || null,
+    song.key ? `Key ${song.key}` : null,
+    song.bpm ? `${song.bpm} BPM` : null,
+    song.timeSignature || null,
+  ].filter(Boolean);
+
+  const chart = String(song.lyrics ?? '').replace(/\r\n?/g, '\n');
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(song.title)}</title>
+    <style>
+      :root { color-scheme: light; --reading-size: 14px; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 2.25rem 1.25rem 3.5rem;
+        background: #f7f6f3;
+        color: #16181d;
+        font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 52rem; margin: 0 auto; }
+      .controls { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1.75rem; }
+      .controls button,
+      .controls a {
+        padding: 0.5rem 0.9rem;
+        border: 1px solid #16181d;
+        border-radius: 0.45rem;
+        background: #16181d;
+        color: #f7f6f3;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .controls a { background: transparent; color: #16181d; }
+      .size-buttons { margin-left: auto; display: flex; gap: 0.35rem; }
+      .size-buttons button {
+        min-width: 2.5rem;
+        background: transparent;
+        color: #16181d;
+        font-weight: 600;
+      }
+      .size-buttons button:disabled { opacity: 0.4; cursor: default; }
+      header { border-bottom: 2px solid #16181d; padding-bottom: 0.7rem; margin-bottom: 1.1rem; }
+      h1 { margin: 0 0 0.25rem; font-size: 1.6rem; letter-spacing: -0.01em; }
+      .meta { margin: 0; color: #5c626e; font-size: 0.9rem; }
+      pre.chart {
+        margin: 0;
+        font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+        font-size: var(--reading-size);
+        line-height: 1.5;
+        white-space: pre;
+        overflow-x: auto;
+      }
+      .empty { color: #5c626e; font-style: italic; }
+      @page { margin: 12mm 13mm; }
+      @media print {
+        body { padding: 0; background: #fff; }
+        .controls { display: none; }
+        /* A chart is typed to a width; on paper it must not be clipped. */
+        pre.chart { overflow: visible; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="controls">
+        <button type="button" onclick="window.print()">Print</button>
+        <a href="/">Back to the song list</a>
+        <span class="size-buttons">
+          <button type="button" data-step="down" aria-label="Smaller text">A−</button>
+          <button type="button" data-step="up" aria-label="Bigger text">A+</button>
+        </span>
+      </div>
+      <header>
+        <h1>${escapeHtml(song.title)}</h1>
+        ${meta.length ? `<p class="meta">${escapeHtml(meta.join(' · '))}</p>` : ''}
+      </header>
+      ${
+        chart.trim()
+          ? `<pre class="chart">${escapeHtml(chart)}</pre>`
+          : '<p class="empty">No chart written for this song yet.</p>'
+      }
+    </main>
+    <script>
+      (function () {
+        var sizes = [10, 11, 12, 13, 14, 15, 17, 19, 21];
+        var key = 'songbook.chartSize';
+        var current = 4;
+        var root = document.documentElement;
+        function remember(size) {
+          try {
+            window.localStorage.setItem(key, String(size));
+          } catch (error) {
+            // Storage can be refused; the choice then lasts for this page only.
+          }
+        }
+        try {
+          var saved = sizes.indexOf(Number(window.localStorage.getItem(key)));
+          if (saved !== -1) current = saved;
+        } catch (error) {
+          current = 4;
+        }
+        function apply() {
+          root.style.setProperty('--reading-size', sizes[current] + 'px');
+          remember(sizes[current]);
+          document.querySelectorAll('[data-step]').forEach(function (button) {
+            button.disabled =
+              button.dataset.step === 'down' ? current === 0 : current === sizes.length - 1;
+          });
+        }
+        document.addEventListener('click', function (event) {
+          var button = event.target.closest('[data-step]');
+          if (!button) return;
+          current += button.dataset.step === 'up' ? 1 : -1;
+          current = Math.max(0, Math.min(sizes.length - 1, current));
+          apply();
+        });
+        apply();
+      })();
+    </script>
+  </body>
+</html>
+`;
 }

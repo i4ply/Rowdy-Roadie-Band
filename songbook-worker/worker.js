@@ -29,11 +29,17 @@ import {
   libraryPrintPage,
   libraryJson,
   libraryFilename,
+  songChartPage,
 } from './src/export.js';
 
 // A song import may carry up to 500 rows, which is far more than any edit or
 // lookup sends, so the cap has to leave room for a whole library.
 const MAX_BODY = 256 * 1024;
+
+// A chart is a few hundred lines at most, and well under MAX_BODY, so a real
+// save can never trip the body limit. The cap stops one paste from filling the
+// library, which is loaded whole on every page view.
+const MAX_LYRICS = 6000;
 
 const json = (payload, status = 200) =>
   new Response(JSON.stringify(payload), {
@@ -196,6 +202,21 @@ async function handleUpdateSong(db, id, request) {
     const value = String(body.notes ?? '').trim();
     if (value.length > 500) return json({ error: 'That note is too long — keep it under 500 characters.' }, 400);
     patch.notes = value === '' ? null : value;
+  }
+
+  // The band's own lyrics, with the chords written on the lines above them.
+  // Kept as typed — the spacing is what holds a chord over the right word —
+  // except for line endings and trailing spaces, which are normalised so the
+  // same chart prints the same on every machine.
+  if ('lyrics' in body) {
+    const value = String(body.lyrics ?? '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t]+$/gm, '')
+      .trimEnd();
+    if (value.length > MAX_LYRICS) {
+      return json({ error: `That chart is too long — keep it under ${MAX_LYRICS} characters.` }, 400);
+    }
+    patch.lyrics = value.trim() === '' ? null : value;
   }
 
   if (Object.keys(patch).length === 0) return json({ error: 'Nothing to update.' }, 400);
@@ -388,6 +409,18 @@ export default {
         const url = await findYouTubeUrl(song.title, song.artist);
         if (!url) return json({ error: 'No YouTube video found for that song.' }, 404);
         return json({ song: await updateSong(db, song.id, { youtubeUrl: url }) });
+      }
+
+      // One song's chart, laid out for a music stand: the band's lyrics with
+      // their chords above them, printed exactly as it was written.
+      const chartMatch = pathname.match(/^\/api\/songs\/(\d+)\/chart$/);
+      if (chartMatch && method === 'GET') {
+        const song = await getSong(db, Number(chartMatch[1]));
+        if (!song) return json({ error: 'Song not found.' }, 404);
+        return document({
+          contentType: 'text/html; charset=utf-8',
+          body: songChartPage(song),
+        });
       }
 
       if (pathname.startsWith('/api/setlists')) {

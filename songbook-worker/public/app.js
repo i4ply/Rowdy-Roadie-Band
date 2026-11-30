@@ -26,6 +26,15 @@ const findYouTubeButton = document.getElementById('find-youtube');
 const searchInput = document.getElementById('search');
 const muteButton = document.getElementById('mute-click');
 
+const chartDialog = document.getElementById('chart-dialog');
+const chartForm = document.getElementById('chart-form');
+const chartHeading = document.getElementById('chart-heading');
+const chartText = document.getElementById('chart-text');
+const chartStatus = document.getElementById('chart-status');
+const chartSave = document.getElementById('chart-save');
+const chartCancel = document.getElementById('chart-cancel');
+const chartPrint = document.getElementById('chart-print');
+
 const MAX_BATCH = 200;
 
 let songs = [];
@@ -589,6 +598,10 @@ function songRow(song, used = new Set()) {
   const actions = document.createElement('td');
   actions.className = 'actions';
   const add = makeButton('Add', 'add', `Add ${song.title} to the setlist`);
+  // A chart is optional per song, so the button stays quiet until one exists.
+  const chart = makeButton('Chart', 'chart', `Open the chart for ${song.title}`);
+  if (song.lyrics) chart.classList.add('has-chart');
+  chart.addEventListener('click', () => openChart(song));
   const edit = makeButton('Edit', 'edit', `Edit ${song.title}`);
   const remove = makeButton('Remove', 'remove', `Remove ${song.title}`);
 
@@ -605,7 +618,7 @@ function songRow(song, used = new Set()) {
     await removeSong(song);
   });
 
-  actions.append(add, edit, remove);
+  actions.append(add, chart, edit, remove);
 
   row.append(title, artist, key, bpm, youtube, added, notes, actions);
   return row;
@@ -802,6 +815,86 @@ function offerManualAdd(title) {
 
   status.append(' ', button);
 }
+
+// --- Chart ---------------------------------------------------------------
+
+// The band's own lyrics with their chords above them. It is one block of text
+// per song, stored as typed: the spaces are what hold a chord over the right
+// word, so nothing here reformats, wraps or re-indents it.
+let chartSong = null;
+
+function setChartStatus(message, tone = 'info') {
+  chartStatus.textContent = message;
+  chartStatus.dataset.tone = tone;
+}
+
+function openChart(song) {
+  chartSong = song;
+  chartHeading.textContent = song.title;
+  chartText.value = song.lyrics ?? '';
+  chartPrint.href = `/api/songs/${song.id}/chart`;
+  setChartStatus('');
+  chartSave.disabled = false;
+  if (!chartDialog.open) chartDialog.showModal();
+  chartText.focus();
+}
+
+function closeChart() {
+  chartSong = null;
+  if (chartDialog.open) chartDialog.close();
+}
+
+// Escape closes the dialog without going through closeChart, so the song is
+// dropped there too rather than left behind for the next open.
+chartDialog.addEventListener('close', () => {
+  chartSong = null;
+});
+
+// A click on the backdrop lands on the dialog itself, outside the form.
+chartDialog.addEventListener('click', event => {
+  if (event.target === chartDialog) closeChart();
+});
+
+chartCancel.addEventListener('click', closeChart);
+
+chartForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!chartSong) return;
+
+  const song = chartSong;
+  chartSave.disabled = true;
+  setChartStatus('Saving…', 'busy');
+
+  try {
+    const response = await fetch(`/api/songs/${song.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lyrics: chartText.value }),
+    });
+    const data = await response.json();
+
+    if (!response.ok) {
+      setChartStatus(data.error ?? 'Could not save that chart.', 'error');
+      chartSave.disabled = false;
+      return;
+    }
+
+    // The same song can be on screen twice — in the list and in the setlist —
+    // so every copy of its chart moves together.
+    for (const copy of songs) if (copy.id === song.id) copy.lyrics = data.song.lyrics;
+    for (const entry of activeSetlist?.songs ?? []) {
+      if (entry.song?.id === song.id) entry.song.lyrics = data.song.lyrics;
+    }
+    const button = rows.querySelector(`tr[data-id="${song.id}"] button.chart`);
+    if (button) button.classList.toggle('has-chart', Boolean(data.song.lyrics));
+
+    setStatus(`Saved the chart for “${song.title}”.`, 'success');
+    closeChart();
+  } catch {
+    setChartStatus('Could not reach the server. Try again.', 'error');
+    chartSave.disabled = false;
+  }
+});
 
 // --- Batch add -----------------------------------------------------------
 
