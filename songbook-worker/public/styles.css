@@ -941,10 +941,12 @@ td.actions button.chart.has-chart {
 /* Just past the breakpoint the eight columns are at their tightest, and the
    artist column is the one that gives: names like "Counting Crows" broke in
    two while the notes had room to spare. Trimming the cell padding buys back
-   that room, and a floor under the artist column keeps short names on one line.
-   Neither touches the note column's width, so the longest note stays at three
-   lines. Long names — "Tom Petty and the Heartbreakers" — still wrap, which is
-   what should give way here. */
+   that room. Here the title gives way instead of the artist: it wraps onto a
+   second line, which frees the width the longest artist names need, so every
+   artist reads on one line at the narrowest table width. This is the one place
+   the title wraps — the cards below already wrap it — and the setlist keeps it
+   on one line, since it has no artist column to share with. None of this
+   touches the note column's width, so the longest note stays at three lines. */
 @media (min-width: 84.0625rem) {
   th,
   td {
@@ -952,9 +954,15 @@ td.actions button.chart.has-chart {
     padding-right: 0.45rem;
   }
 
+  td.title {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
   th:nth-child(2),
   td:nth-child(2) {
     min-width: 9rem;
+    white-space: nowrap;
   }
 }
 
