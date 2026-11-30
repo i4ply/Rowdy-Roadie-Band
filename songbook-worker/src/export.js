@@ -508,15 +508,15 @@ export function songChartPage(song) {
 }
 
 // A whole setlist's charts as one printing job, in the order the band plays
-// them: one song to a page, each page saying where it sits in the set, so a
-// sheet can be picked up off the floor and put back. A song starts a page of its
-// own and is kept off a page break where it can be, so no chart is cut in half
-// just because it landed on a boundary. A chart taller than a page still has to
-// split — there is nowhere else for it to go — which is what the A− button and
-// the smaller default type here are for.
+// them: a song starts a sheet of its own, and a chart that runs past a sheet
+// carries on over as many sheets as it needs. Every sheet repeats the song, its
+// key and tempo, where it sits in the set and which sheet of that song it is —
+// a sheet that ends up on the floor can be put back where it belongs.
 //
-// A song with no chart yet still gets its page, empty, so the packet stays in
-// set order and the gaps are easy to find and fill in later.
+// The split is worked out in the page, because where the sheets fall depends on
+// the type size the band has chosen: the script measures a line and a header at
+// that size and cuts the chart to fit. The sections below are the whole chart,
+// one per song, and they stay on their own if the script never runs.
 export function setlistChartPackPage(setlist) {
   const entries = setlist.songs ?? [];
   const total = entries.length;
@@ -530,14 +530,17 @@ export function setlistChartPackPage(setlist) {
         song.key ? `Key ${song.key}` : null,
         song.bpm ? `${song.bpm} BPM` : null,
         song.timeSignature || null,
-      ].filter(Boolean);
+      ]
+        .filter(Boolean)
+        .join(' · ');
       const chart = String(song.lyrics ?? '').replace(/\r\n?/g, '\n');
+      const title = escapeHtml(song.title ?? '');
 
-      return `      <section class="song">
+      return `      <section class="song" data-position="${index + 1} of ${total}" data-title="${title}" data-meta="${escapeHtml(meta)}">
         <p class="eyebrow">${escapeHtml(setlist.name)} · ${index + 1} of ${total}</p>
         <header class="song-head">
-          <h1>${escapeHtml(song.title ?? '')}</h1>
-          ${meta.length ? `<p class="meta">${escapeHtml(meta.join(' · '))}</p>` : ''}
+          <h1>${title}</h1>
+          ${meta ? `<p class="meta">${escapeHtml(meta)}</p>` : ''}
         </header>
         ${
           chart.trim()
@@ -581,6 +584,8 @@ export function setlistChartPackPage(setlist) {
       }
       .controls a { background: transparent; color: #16181d; }
       .controls .count { color: #5c626e; font-size: 0.9rem; }
+      .sheet-summary { margin: -0.75rem 0 1.6rem; color: #5c626e; font-size: 0.85rem; line-height: 1.5; }
+      .sheet-summary b { color: #16181d; font-weight: 600; }
       .size-buttons { margin-left: auto; display: flex; gap: 0.35rem; }
       .size-buttons button {
         min-width: 2.5rem;
@@ -598,6 +603,26 @@ export function setlistChartPackPage(setlist) {
         text-transform: uppercase;
       }
       .song-head { border-bottom: 2px solid #16181d; padding-bottom: 0.6rem; margin-bottom: 1rem; }
+      /* The one-line header on a song's later sheets. */
+      .runhead {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        border-bottom: 1px solid #16181d;
+        padding-bottom: 0.3rem;
+        margin-bottom: 0.7rem;
+        font-size: 0.82rem;
+      }
+      /* Always one line: a long title gives way with an ellipsis rather than
+         wrapping, which would push the chart past the sheet. */
+      .runhead-title {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .runhead-meta { color: #5c626e; white-space: nowrap; }
       h1 { margin: 0 0 0.2rem; font-size: 1.5rem; letter-spacing: -0.01em; }
       .meta { margin: 0; color: #5c626e; font-size: 0.9rem; }
       pre.chart {
@@ -610,23 +635,27 @@ export function setlistChartPackPage(setlist) {
       }
       .empty { margin: 0; color: #5c626e; font-style: italic; }
 
-      /* One song to a page on paper. On screen the songs simply follow each
-         other with room between them. */
+      /* A sheet is one page of one song. On screen the sheets follow each other
+         with room between them; on paper each one starts a page. */
+      section.sheet + section.sheet,
       section.song + section.song {
         margin-top: 3rem;
         break-before: page;
         page-break-before: always;
       }
+      section.sheet,
       section.song {
         break-inside: avoid;
         page-break-inside: avoid;
       }
 
-      @page { margin: 12mm 13mm; }
+      @page { size: A4; margin: 12mm 13mm; }
       @media print {
         body { padding: 0; background: #fff; }
         main { max-width: none; }
         .controls { display: none; }
+        .sheet-summary { display: none; }
+        section.sheet + section.sheet,
         section.song + section.song { margin-top: 0; }
         /* A chart is typed to a width; on paper it must not be clipped. */
         pre.chart { overflow: visible; }
@@ -634,7 +663,7 @@ export function setlistChartPackPage(setlist) {
     </style>
   </head>
   <body>
-    <main>
+    <main data-setlist="${escapeHtml(setlist.name)}">
       <div class="controls">
         <button type="button" onclick="window.print()">Print all charts</button>
         <a href="/">Back to the song list</a>
@@ -644,43 +673,231 @@ export function setlistChartPackPage(setlist) {
           <button type="button" data-step="up" aria-label="Bigger text">A+</button>
         </span>
       </div>
-${total ? sections : '      <p class="empty">This setlist is empty.</p>'}
+      <p id="sheet-summary" class="sheet-summary"></p>
+      <div id="sheets"></div>
+      <div id="flow">
+${total ? sections : '        <p class="empty">This setlist is empty.</p>'}
+      </div>
     </main>
     <script>
       (function () {
         var sizes = [9, 10, 11, 12, 13, 14, 15, 17, 19, 21];
-        var key = 'songbook.packSize';
+        var storageKey = 'songbook.packSize';
         var current = 4;
         var root = document.documentElement;
-        function remember(size) {
-          try {
-            window.localStorage.setItem(key, String(size));
-          } catch (error) {
-            // Storage can be refused; the choice then lasts for this page only.
-          }
-        }
+        var flow = document.getElementById('flow');
+        var sheets = document.getElementById('sheets');
+        var main = document.querySelector('main');
+        var summaryNode = document.getElementById('sheet-summary');
+        var setlistName = main.getAttribute('data-setlist') || '';
+        // A4 with the 12mm top and bottom margins the @page rule asks for.
+        var pageHeightPx = ((297 - 24) / 25.4) * 96;
+        var safetyPx = 12;
+
         try {
-          var saved = sizes.indexOf(Number(window.localStorage.getItem(key)));
+          var saved = sizes.indexOf(Number(window.localStorage.getItem(storageKey)));
           if (saved !== -1) current = saved;
         } catch (error) {
           current = 4;
         }
-        function apply() {
-          root.style.setProperty('--chart-size', sizes[current] + 'px');
-          remember(sizes[current]);
-          document.querySelectorAll('[data-step]').forEach(function (button) {
+
+        function remember(size) {
+          try {
+            window.localStorage.setItem(storageKey, String(size));
+          } catch (error) {
+            // Storage can be refused; the choice then lasts for this page only.
+          }
+        }
+
+        function markButtons() {
+          [].forEach.call(document.querySelectorAll('[data-step]'), function (button) {
             button.disabled =
-              button.dataset.step === 'down' ? current === 0 : current === sizes.length - 1;
+              button.getAttribute('data-step') === 'down'
+                ? current === 0
+                : current === sizes.length - 1;
           });
         }
+
+        // Height of a block, measured off a hidden copy of it.
+        function measure(inner) {
+          var probe = document.createElement('section');
+          probe.className = 'sheet';
+          probe.style.cssText =
+            'position:absolute;visibility:hidden;left:-9999px;overflow:hidden;';
+          probe.innerHTML = inner;
+          sheets.appendChild(probe);
+          var height = probe.getBoundingClientRect().height || 0;
+          sheets.removeChild(probe);
+          return height;
+        }
+
+        // How many chart lines fit at this type size: fewer under the full block
+        // a song opens with, more under the single line that follows it.
+        function capacity() {
+          var line = document.createElement('pre');
+          line.className = 'chart';
+          line.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;';
+          line.textContent = 'X';
+          sheets.appendChild(line);
+          var lineHeight = line.getBoundingClientRect().height || 20;
+          sheets.removeChild(line);
+
+          var full = measure(
+            '<p class="eyebrow">X</p><header class="song-head"><h1>X</h1><p class="meta">X</p></header>',
+          );
+          var running = measure(
+            '<header class="runhead"><span class="runhead-title">X</span><span class="runhead-meta">X</span></header>',
+          );
+
+          function fit(headerHeight) {
+            var lines = Math.floor((pageHeightPx - headerHeight - safetyPx) / lineHeight);
+            return lines > 4 ? lines : 4;
+          }
+
+          return { first: fit(full || 75), rest: fit(running || 32) };
+        }
+
+        function buildSheet(song, chunk, number, count) {
+          var section = document.createElement('section');
+          section.className = 'sheet';
+
+          if (number === 1) {
+            var eyebrow = document.createElement('p');
+            eyebrow.className = 'eyebrow';
+            var parts = [setlistName, song.position];
+            if (count > 1) parts.push('sheet 1 of ' + count);
+            eyebrow.textContent = parts.filter(Boolean).join(' · ');
+            section.appendChild(eyebrow);
+
+            var header = document.createElement('header');
+            header.className = 'song-head';
+            var title = document.createElement('h1');
+            title.textContent = song.title;
+            header.appendChild(title);
+            if (song.meta) {
+              var meta = document.createElement('p');
+              meta.className = 'meta';
+              meta.textContent = song.meta;
+              header.appendChild(meta);
+            }
+            section.appendChild(header);
+          } else {
+            // One line rather than a whole title block: it costs a couple of
+            // chart lines instead of eight, and still says which song this is
+            // and which of its sheets you are holding.
+            var running = document.createElement('header');
+            running.className = 'runhead';
+
+            var runningTitle = document.createElement('span');
+            runningTitle.className = 'runhead-title';
+            runningTitle.textContent = song.title;
+            running.appendChild(runningTitle);
+
+            var runningMeta = document.createElement('span');
+            runningMeta.className = 'runhead-meta';
+            runningMeta.textContent = [song.meta, 'sheet ' + number + ' of ' + count]
+              .filter(Boolean)
+              .join(' · ');
+            running.appendChild(runningMeta);
+
+            section.appendChild(running);
+          }
+
+          if (chunk === null) {
+            var empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = 'No chart written for this song yet.';
+            section.appendChild(empty);
+          } else {
+            var pre = document.createElement('pre');
+            pre.className = 'chart';
+            pre.textContent = chunk.join('\\n');
+            section.appendChild(pre);
+          }
+
+          return section;
+        }
+
+        // Split every song's chart into as many sheets as it needs at this size.
+        function build() {
+          var songs = [].slice.call(flow.querySelectorAll('section.song'));
+          if (!songs.length) return;
+
+          var caps = capacity();
+          var built = document.createDocumentFragment();
+          var counts = [];
+          var totalSheets = 0;
+
+          songs.forEach(function (node) {
+            var pre = node.querySelector('pre.chart');
+            var song = {
+              title: node.getAttribute('data-title') || '',
+              meta: node.getAttribute('data-meta') || '',
+              position: node.getAttribute('data-position') || '',
+            };
+
+            var chunks = [];
+            if (!pre) {
+              chunks.push(null);
+            } else {
+              var lines = pre.textContent.split('\\n');
+              // The song's first sheet carries the title block; the rest carry
+              // a single line, so they hold more of the chart.
+              var at = 0;
+              while (at < lines.length) {
+                var size = chunks.length === 0 ? caps.first : caps.rest;
+                chunks.push(lines.slice(at, at + size));
+                at += size;
+              }
+              if (!chunks.length) chunks.push([]);
+            }
+
+            chunks.forEach(function (chunk, index) {
+              built.appendChild(buildSheet(song, chunk, index + 1, chunks.length));
+            });
+
+            // The count is known before printing, so the band can see what a
+            // size costs them rather than finding out at the printer.
+            counts.push({ title: song.title, sheets: chunks.length });
+            totalSheets += chunks.length;
+          });
+
+          sheets.replaceChildren(built);
+          flow.hidden = true;
+
+          summaryNode.textContent = '';
+          var lead = document.createElement('b');
+          lead.textContent = sizes[current] + 'px';
+          summaryNode.appendChild(lead);
+          var rest = counts
+            .map(function (entry) {
+              return ' · ' + entry.title + ' ' + entry.sheets + (entry.sheets === 1 ? ' sheet' : ' sheets');
+            })
+            .join('');
+          summaryNode.appendChild(
+            document.createTextNode(rest + ' · ' + totalSheets + ' sheets in all'),
+          );
+        }
+
+        function setSize(next) {
+          current = Math.max(0, Math.min(sizes.length - 1, next));
+          root.style.setProperty('--chart-size', sizes[current] + 'px');
+          remember(sizes[current]);
+          markButtons();
+          build();
+        }
+
         document.addEventListener('click', function (event) {
           var button = event.target.closest('[data-step]');
           if (!button) return;
-          current += button.dataset.step === 'up' ? 1 : -1;
-          current = Math.max(0, Math.min(sizes.length - 1, current));
-          apply();
+          setSize(current + (button.getAttribute('data-step') === 'up' ? 1 : -1));
         });
-        apply();
+
+        root.style.setProperty('--chart-size', sizes[current] + 'px');
+        markButtons();
+        build();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(build);
+        window.addEventListener('beforeprint', build);
       })();
     </script>
   </body>
