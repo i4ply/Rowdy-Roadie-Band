@@ -311,7 +311,10 @@ const parseStamp = value => {
 };
 
 // The Added column: when the song entered the list, and — on a second line —
-// when it was last corrected.
+// when it was last corrected on a later day. A correction made the same day
+// says nothing the line above does not: the same date, only a later clock
+// time. Leaving that line out keeps the column narrow enough that the titles
+// keep their room, and the cell's tooltip still carries both exact timestamps.
 function addedCell(song) {
   const cell = document.createElement('td');
   cell.className = 'added-cell';
@@ -324,7 +327,7 @@ function addedCell(song) {
   when.textContent = created ? formatMoment(created) : 'no date';
   cell.append(when);
 
-  if (updated) {
+  if (updated && !(created && sameDay(created, updated))) {
     const edited = document.createElement('span');
     edited.className = 'edited';
     edited.textContent = `edited ${formatMoment(updated)}`;
