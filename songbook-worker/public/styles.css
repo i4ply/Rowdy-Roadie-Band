@@ -1000,20 +1000,21 @@ td.actions button.chart.has-chart {
     text-align: left;
   }
 
-  /* The note takes the width left over by the buttons beside it. */
+  /* The note takes the card's whole width. It is an input, which cannot wrap,
+     so sharing the line with the buttons beside it cut the longest notes off
+     mid-word; at full width every note in the list fits. The buttons follow
+     on their own line, still against the card's right edge. */
   tbody td.notes {
-    display: inline-block;
-    width: calc(100% - 14.5rem);
+    display: block;
+    width: auto;
     margin-top: 0.45rem;
-    vertical-align: top;
   }
 
   tbody td.actions {
-    display: inline-block;
-    width: 14rem;
-    margin-top: 0.45rem;
+    display: block;
+    width: auto;
+    margin-top: 0.3rem;
     text-align: right;
-    vertical-align: top;
   }
 
   tbody td.actions button {
