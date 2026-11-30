@@ -64,6 +64,17 @@
           autocomplete="off"
           maxlength="100"
         />
+        <label class="sort-picker">
+          <span class="sr-only">Sort songs by</span>
+          <select id="sort-picker">
+            <option value="">Newest first</option>
+            <option value="title">Title A–Z</option>
+            <option value="artist">Artist A–Z</option>
+            <option value="key">Key</option>
+            <option value="bpm">Tempo</option>
+            <option value="added">Date added</option>
+          </select>
+        </label>
         <button id="find-youtube" class="secondary" type="button">Find missing YouTube links</button>
         <button id="mute-click" class="secondary" type="button" aria-pressed="false">Mute click</button>
         <a

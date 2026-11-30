@@ -240,6 +240,12 @@ button:focus-visible {
   font-size: 0.92rem;
 }
 
+/* Sorting lives in the table headings; the cards below have none, so the same
+   choice is offered as a picker and only shown when the cards are. */
+.sort-picker {
+  display: none;
+}
+
 .table-wrap {
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -255,7 +261,7 @@ table {
 
 th,
 td {
-  padding: 0.78rem 0.72rem;
+  padding: 0.78rem 0.6rem;
   text-align: left;
   border-bottom: 1px solid var(--line-soft);
 }
@@ -350,9 +356,23 @@ td.title {
 }
 
 .num {
+  /* Key, BPM and Added hold a word or a number: give the column the width of
+     that value rather than a share of the table, so the wide columns keep the
+     room instead of the gaps between them. */
+  width: 1%;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* The short columns sit at their content, so they do not need the roomier
+   padding the text columns want. */
+th.num,
+td.num,
+.yt-head,
+td.yt {
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
 }
 
 .key,
@@ -889,6 +909,107 @@ td.actions button.chart.has-chart {
   color: #cfd7ff;
 }
 
+/* Card list on narrower windows ------------------------------------------ */
+
+/* A laptop window is not wide enough for eight columns at full size: below
+   this the song list becomes one card per song instead of a table that scrolls
+   sideways. The title leads, the small facts follow it on one line, then the
+   note and the buttons. */
+@media (max-width: 72rem) {
+  .sort-picker {
+    display: inline-flex;
+  }
+
+  .table-wrap {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  table,
+  tbody {
+    display: block;
+  }
+
+  thead {
+    display: none;
+  }
+
+  tbody tr {
+    display: block;
+    margin-bottom: 0.6rem;
+    padding: 0.6rem 0.85rem 0.7rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(23, 28, 39, 0.85) 0%, rgba(18, 22, 31, 0.95) 100%);
+    box-shadow: var(--shadow);
+  }
+
+  tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  tbody td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  tbody td.title {
+    font-size: 1.02rem;
+    white-space: normal;
+  }
+
+  /* Artist, key, tempo, video and date read as one line of small facts. The
+     artist cell has no class of its own, so it is picked out by position. */
+  tbody td:nth-child(2),
+  tbody td.key,
+  tbody td.bpm,
+  tbody td.yt,
+  tbody td.added-cell {
+    display: inline-block;
+    width: auto;
+    margin: 0.15rem 0.7rem 0 0;
+    color: var(--text-soft);
+    font-size: 0.86rem;
+    white-space: nowrap;
+  }
+
+  tbody td.yt {
+    text-align: left;
+  }
+
+  /* The note takes the width left over by the buttons beside it. */
+  tbody td.notes {
+    display: inline-block;
+    width: calc(100% - 14.5rem);
+    margin-top: 0.45rem;
+    vertical-align: top;
+  }
+
+  tbody td.actions {
+    display: inline-block;
+    width: 14rem;
+    margin-top: 0.45rem;
+    text-align: right;
+    vertical-align: top;
+  }
+
+  tbody td.actions button {
+    font-size: 0.8rem;
+    padding: 0.3rem 0.5rem;
+  }
+
+  /* A row open for editing fills the card rather than sitting at input size. */
+  tbody td .row-input {
+    width: 100%;
+  }
+}
+
 /* Small screens --------------------------------------------------------- */
 
 @media (max-width: 42rem) {
@@ -913,6 +1034,15 @@ td.actions button.chart.has-chart {
   td.actions button.add {
     font-size: 0.78rem;
     padding: 0.3rem 0.48rem;
+  }
+
+  /* A phone card is too narrow for the note and the buttons to share a line. */
+  tbody td.notes,
+  tbody td.actions {
+    display: block;
+    width: auto;
+    margin-top: 0.45rem;
+    text-align: left;
   }
 
   #setlists {

@@ -46,6 +46,9 @@ let searchText = '';
 // nothing is written back, re-fetched or dropped.
 const sortState = { column: null, direction: 'asc' };
 const sortButtons = [...document.querySelectorAll('th button.sort')];
+// The cards shown on a narrow window have no headings to click, so the same
+// sort choice is offered as a picker beside the search box.
+const sortPicker = document.getElementById('sort-picker');
 
 function setStatus(message, tone = 'info') {
   status.textContent = message;
@@ -709,6 +712,7 @@ function syncSortIndicators() {
         active ? (sortState.direction === 'asc' ? 'ascending' : 'descending') : 'none',
       );
   }
+  if (sortPicker) sortPicker.value = sortState.column ?? '';
 }
 
 const keyNote = key => String(key ?? '').match(/^[A-G][#b]?/)?.[0] ?? null;
@@ -1349,6 +1353,20 @@ for (const button of sortButtons) {
     renderSongs();
   });
 }
+
+// The picker sorts the same way a heading does, and is kept in step with the
+// headings so switching between a wide window and a narrow one loses nothing.
+sortPicker?.addEventListener('change', () => {
+  if (rows.querySelector('tr.editing')) {
+    setStatus('Save or cancel the row you are editing before sorting.', 'error');
+    sortPicker.value = sortState.column ?? '';
+    return;
+  }
+
+  sortState.column = sortPicker.value || null;
+  sortState.direction = 'asc';
+  renderSongs();
+});
 
 (async () => {
   try {
