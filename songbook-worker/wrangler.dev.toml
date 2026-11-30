@@ -1,0 +1,29 @@
+# Development config with a database of its own.
+#
+# The deployed Worker gets its DB from the Freebuff Sites platform (see
+# deploy.json); wrangler.toml is the plain local config. This file exists so
+# that `npm run dev` cannot ever read or write the band's real list: it names a
+# different database, and `npm run dev` keeps its state in .wrangler/dev, apart
+# from the state behind wrangler.toml.
+#
+# Always start the preview with `npm run dev` (or the wrangler command in the
+# README) rather than pointing a preview at the deployed site: a preview
+# hostname whose local server is down can end up showing production, and a
+# note typed there goes to production.
+
+name = "songbook-dev"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# Answer with the Worker first, as the platform does, so the cache headers set in
+# worker.js apply locally too instead of wrangler serving the files itself.
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "songbook-dev"
+# Any id is fine for a local database; it only has to differ from the real one.
+database_id = "11111111-1111-4111-8111-111111111111"

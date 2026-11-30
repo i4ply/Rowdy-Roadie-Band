@@ -6,8 +6,9 @@ their phones.
 
 Live site: <https://rowdyroadieband.freebuff.page>
 
-The preview environment keeps its own URL and its own D1 database, so a test
-there never touches the band's list.
+Local development runs against a database of its own (`wrangler.dev.toml`, state
+in `.wrangler/dev`), so a test there never touches the band's list — see
+[Local development](#local-development).
 
 ## What differs from the local version
 
@@ -50,14 +51,32 @@ migration step: `songs`, `setlists`, `setlist_songs`, and the unique ISRC index.
 
 ## Local development
 
+The dev server uses a database of its own: `wrangler.dev.toml` names a separate
+database (`songbook-dev`) and `npm run dev` keeps its state in `.wrangler/dev`,
+so nothing typed into it can reach the band's list.
+
 ```bash
 npm install          # wrangler only
-npx wrangler dev --port 8787
-# http://127.0.0.1:8787, with a local D1 database under .wrangler/
+npm run dev          # http://127.0.0.1:3003, database in .wrangler/dev
+npm run dev:seed     # optional: three "LOCAL ONLY" songs, one with a long note
 ```
 
-`sq`/`--local` D1 state lives in `.wrangler/state`. Delete that directory to get
-an empty library; the schema is recreated on the next request.
+`npm run dev` is `wrangler dev --config wrangler.dev.toml --ip 0.0.0.0 --port
+3003 --persist-to .wrangler/dev`. To use it as a preview, point the preview at
+port 3003 (in Freebuff, the dev-server preview for that port).
+
+**Check which library a page is showing before typing into it.** The development
+one holds the three `LOCAL ONLY` songs; the band's holds 67. If a preview shows
+the real list, the local server is not running: a preview hostname with nothing
+behind it can display the deployed site instead, and an edit made there goes to
+production. When in doubt, stop and run `curl -s
+http://127.0.0.1:3003/api/songs | head -c 200` — if that fails, there is no dev
+server to preview.
+
+To start from an empty development library, stop the server and delete
+`.wrangler/dev`; the schema is recreated on the next request, and `npm run
+dev:seed` refills it. Deleting `.wrangler/dev` never affects `.wrangler/state`
+(the plain local config's database) or the deployed site.
 
 ## Seeding an existing library
 

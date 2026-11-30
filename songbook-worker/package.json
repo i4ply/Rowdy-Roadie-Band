@@ -4,7 +4,9 @@
   "description": "",
   "main": "worker.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "wrangler dev --config wrangler.dev.toml --ip 0.0.0.0 --port 3003 --persist-to .wrangler/dev",
+    "dev:seed": "node scripts/seed-dev.mjs"
   },
   "keywords": [],
   "author": "",
