@@ -179,9 +179,41 @@ export async function updateSong(db, id, patch) {
   return getSong(db, id);
 }
 
+// Deleting hands back the row it removed, so the page can offer to put it back
+// from what the server actually had rather than from its own stale copy.
 export async function deleteSong(db, id) {
-  const result = await db.prepare('DELETE FROM songs WHERE id = ?').bind(id).run();
-  return result.meta.changes > 0;
+  const song = await getSong(db, id);
+  if (!song) return null;
+  await db.prepare('DELETE FROM songs WHERE id = ?').bind(id).run();
+  return song;
+}
+
+// Puts a deleted song back exactly as it was, chart and all. The created_at is
+// carried over with it, so an undone song keeps its place in a list sorted
+// newest first instead of jumping to the top.
+export async function restoreSong(db, song) {
+  const result = await db
+    .prepare(
+      `INSERT INTO songs (title, artist, album, musical_key, bpm, isrc, spotify_url, youtube_url,
+                          time_signature, notes, lyrics, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))`,
+    )
+    .bind(
+      song.title,
+      song.artist ?? null,
+      song.album ?? null,
+      song.key ?? null,
+      song.bpm ?? null,
+      song.isrc ?? null,
+      song.spotifyUrl ?? null,
+      song.youtubeUrl ?? null,
+      song.timeSignature ?? null,
+      song.notes ?? null,
+      song.lyrics ?? null,
+      song.createdAt ?? null,
+    )
+    .run();
+  return getSong(db, Number(result.meta.last_row_id));
 }
 
 export async function countSongs(db) {

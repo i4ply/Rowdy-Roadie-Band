@@ -506,3 +506,184 @@ export function songChartPage(song) {
 </html>
 `;
 }
+
+// A whole setlist's charts as one printing job, in the order the band plays
+// them: one song to a page, each page saying where it sits in the set, so a
+// sheet can be picked up off the floor and put back. A song starts a page of its
+// own and is kept off a page break where it can be, so no chart is cut in half
+// just because it landed on a boundary. A chart taller than a page still has to
+// split — there is nowhere else for it to go — which is what the A− button and
+// the smaller default type here are for.
+//
+// A song with no chart yet still gets its page, empty, so the packet stays in
+// set order and the gaps are easy to find and fill in later.
+export function setlistChartPackPage(setlist) {
+  const entries = setlist.songs ?? [];
+  const total = entries.length;
+  const written = entries.filter(entry => String(entry.song?.lyrics ?? '').trim()).length;
+
+  const sections = entries
+    .map((entry, index) => {
+      const song = entry.song ?? {};
+      const meta = [
+        song.artist || null,
+        song.key ? `Key ${song.key}` : null,
+        song.bpm ? `${song.bpm} BPM` : null,
+        song.timeSignature || null,
+      ].filter(Boolean);
+      const chart = String(song.lyrics ?? '').replace(/\r\n?/g, '\n');
+
+      return `      <section class="song">
+        <p class="eyebrow">${escapeHtml(setlist.name)} · ${index + 1} of ${total}</p>
+        <header class="song-head">
+          <h1>${escapeHtml(song.title ?? '')}</h1>
+          ${meta.length ? `<p class="meta">${escapeHtml(meta.join(' · '))}</p>` : ''}
+        </header>
+        ${
+          chart.trim()
+            ? `<pre class="chart">${escapeHtml(chart)}</pre>`
+            : '<p class="empty">No chart written for this song yet.</p>'
+        }
+      </section>`;
+    })
+    .join('\n');
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${escapeHtml(setlist.name)} — charts</title>
+    <style>
+      :root { color-scheme: light; --chart-size: 13px; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 2.25rem 1.25rem 3.5rem;
+        background: #f7f6f3;
+        color: #16181d;
+        font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 52rem; margin: 0 auto; }
+      .controls { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1.75rem; flex-wrap: wrap; }
+      .controls button,
+      .controls a {
+        padding: 0.5rem 0.9rem;
+        border: 1px solid #16181d;
+        border-radius: 0.45rem;
+        background: #16181d;
+        color: #f7f6f3;
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 500;
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .controls a { background: transparent; color: #16181d; }
+      .controls .count { color: #5c626e; font-size: 0.9rem; }
+      .size-buttons { margin-left: auto; display: flex; gap: 0.35rem; }
+      .size-buttons button {
+        min-width: 2.5rem;
+        background: transparent;
+        color: #16181d;
+        font-weight: 600;
+      }
+      .size-buttons button:disabled { opacity: 0.4; cursor: default; }
+      .eyebrow {
+        margin: 0 0 0.15rem;
+        color: #5c626e;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      .song-head { border-bottom: 2px solid #16181d; padding-bottom: 0.6rem; margin-bottom: 1rem; }
+      h1 { margin: 0 0 0.2rem; font-size: 1.5rem; letter-spacing: -0.01em; }
+      .meta { margin: 0; color: #5c626e; font-size: 0.9rem; }
+      pre.chart {
+        margin: 0;
+        font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+        font-size: var(--chart-size);
+        line-height: 1.5;
+        white-space: pre;
+        overflow-x: auto;
+      }
+      .empty { margin: 0; color: #5c626e; font-style: italic; }
+
+      /* One song to a page on paper. On screen the songs simply follow each
+         other with room between them. */
+      section.song + section.song {
+        margin-top: 3rem;
+        break-before: page;
+        page-break-before: always;
+      }
+      section.song {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      @page { margin: 12mm 13mm; }
+      @media print {
+        body { padding: 0; background: #fff; }
+        main { max-width: none; }
+        .controls { display: none; }
+        section.song + section.song { margin-top: 0; }
+        /* A chart is typed to a width; on paper it must not be clipped. */
+        pre.chart { overflow: visible; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="controls">
+        <button type="button" onclick="window.print()">Print all charts</button>
+        <a href="/">Back to the song list</a>
+        <span class="count">${total} ${total === 1 ? 'song' : 'songs'} · ${written} with charts</span>
+        <span class="size-buttons">
+          <button type="button" data-step="down" aria-label="Smaller text">A−</button>
+          <button type="button" data-step="up" aria-label="Bigger text">A+</button>
+        </span>
+      </div>
+${total ? sections : '      <p class="empty">This setlist is empty.</p>'}
+    </main>
+    <script>
+      (function () {
+        var sizes = [9, 10, 11, 12, 13, 14, 15, 17, 19, 21];
+        var key = 'songbook.packSize';
+        var current = 4;
+        var root = document.documentElement;
+        function remember(size) {
+          try {
+            window.localStorage.setItem(key, String(size));
+          } catch (error) {
+            // Storage can be refused; the choice then lasts for this page only.
+          }
+        }
+        try {
+          var saved = sizes.indexOf(Number(window.localStorage.getItem(key)));
+          if (saved !== -1) current = saved;
+        } catch (error) {
+          current = 4;
+        }
+        function apply() {
+          root.style.setProperty('--chart-size', sizes[current] + 'px');
+          remember(sizes[current]);
+          document.querySelectorAll('[data-step]').forEach(function (button) {
+            button.disabled =
+              button.dataset.step === 'down' ? current === 0 : current === sizes.length - 1;
+          });
+        }
+        document.addEventListener('click', function (event) {
+          var button = event.target.closest('[data-step]');
+          if (!button) return;
+          current += button.dataset.step === 'up' ? 1 : -1;
+          current = Math.max(0, Math.min(sizes.length - 1, current));
+          apply();
+        });
+        apply();
+      })();
+    </script>
+  </body>
+</html>
+`;
+}

@@ -7,6 +7,7 @@ import {
   insertSong,
   updateSong,
   deleteSong,
+  restoreSong,
   findByIsrc,
   findByTitleArtist,
   listSetlists,
@@ -30,6 +31,7 @@ import {
   libraryJson,
   libraryFilename,
   songChartPage,
+  setlistChartPackPage,
 } from './src/export.js';
 
 // A song import may carry up to 500 rows, which is far more than any edit or
@@ -144,6 +146,46 @@ function parseYouTubeUrl(value) {
   const host = url.hostname.replace(/^www\./, '');
   if (host !== 'youtu.be' && !host.endsWith('youtube.com')) return undefined;
   return url.toString();
+}
+
+// Puts a deleted song back exactly as it was, chart and all. The page holds the
+// row the delete returned, so nothing has to be retyped or guessed at.
+//
+// What does not come back is the song's place in a setlist: deleting a song
+// takes it out of every setlist it was in, and that membership is not kept
+// anywhere to restore from.
+async function handleRestoreSong(db, request) {
+  const body = await readJson(request);
+  const row = body.song ?? body;
+
+  const title = String(row.title ?? '').trim();
+  const artist = String(row.artist ?? '').trim();
+  if (!title) return json({ error: 'That song has no title, so it cannot be put back.' }, 400);
+  if (title.length > 200 || artist.length > 200) {
+    return json({ error: 'That song is too long to put back.' }, 400);
+  }
+
+  const lyrics = String(row.lyrics ?? '').trimEnd();
+  if (lyrics.length > MAX_LYRICS) {
+    return json({ error: `That chart is too long — keep it under ${MAX_LYRICS} characters.` }, 400);
+  }
+
+  const song = await restoreSong(db, {
+    title,
+    artist: artist || null,
+    album: row.album ?? null,
+    key: row.key ?? null,
+    bpm: row.bpm ?? null,
+    isrc: row.isrc ?? null,
+    spotifyUrl: row.spotifyUrl ?? null,
+    youtubeUrl: row.youtubeUrl ?? null,
+    timeSignature: row.timeSignature ?? null,
+    notes: row.notes ?? null,
+    lyrics: lyrics || null,
+    createdAt: row.createdAt ?? null,
+  });
+
+  return json({ song }, 201);
 }
 
 async function handleUpdateSong(db, id, request) {
@@ -284,7 +326,14 @@ async function handleSetlistRoutes(db, url, request) {
         body: setlistPrintPage(setlist),
       });
     }
-    return json({ error: 'Supported formats are txt, csv and print.' }, 400);
+    // The whole set's charts as one printing job, a song to a page.
+    if (format === 'charts') {
+      return document({
+        contentType: 'text/html; charset=utf-8',
+        body: setlistChartPackPage(setlist),
+      });
+    }
+    return json({ error: 'Supported formats are txt, csv, print and charts.' }, 400);
   }
 
   const setlistMatch = pathname.match(/^\/api\/setlists\/(\d+)$/);
@@ -369,6 +418,8 @@ export default {
 
       if (pathname === '/api/songs' && method === 'GET') return json({ songs: await listSongs(db) });
       if (pathname === '/api/songs' && method === 'POST') return await handleAddSong(db, request);
+      // A delete can be put right, chart and all.
+      if (pathname === '/api/songs/restore' && method === 'POST') return await handleRestoreSong(db, request);
       if (pathname === '/api/import' && method === 'POST') return await handleImport(db, request);
 
       // The whole song library and its setlists as one JSON file.
@@ -398,7 +449,8 @@ export default {
       if (songMatch && method === 'PATCH') return await handleUpdateSong(db, Number(songMatch[1]), request);
       if (songMatch && method === 'DELETE') {
         const removed = await deleteSong(db, Number(songMatch[1]));
-        return removed ? noContent() : json({ error: 'Song not found.' }, 404);
+        // The row comes back with the answer, so Undo has everything it needs.
+        return removed ? json({ song: removed }) : json({ error: 'Song not found.' }, 404);
       }
 
       // Resolve a YouTube link for one song; used by the "find missing links" pass.

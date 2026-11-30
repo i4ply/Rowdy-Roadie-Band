@@ -22,6 +22,7 @@ const setlistExport = document.getElementById('setlist-export');
 const exportTxt = document.getElementById('export-txt');
 const exportCsv = document.getElementById('export-csv');
 const exportPrint = document.getElementById('export-print');
+const exportCharts = document.getElementById('export-charts');
 const findYouTubeButton = document.getElementById('find-youtube');
 const searchInput = document.getElementById('search');
 const muteButton = document.getElementById('mute-click');
@@ -121,14 +122,60 @@ function describeParts(song) {
 // --- Songs ---------------------------------------------------------------
 
 async function removeSong(song) {
+  // A song and its chart go together. It can be put back straight afterwards,
+  // so the warning stays short and Undo does the rest.
+  const name = song.artist ? `“${song.title}” by ${song.artist}` : `“${song.title}”`;
+  const warning = song.lyrics
+    ? `Delete ${name}? Its chart goes with it. You can undo this.`
+    : `Delete ${name}? You can undo this.`;
+  if (!window.confirm(warning)) return;
+
   const response = await fetch(`/api/songs/${song.id}`, { method: 'DELETE' });
   if (!response.ok) {
     setStatus('Could not remove that song. Try again.', 'error');
     return;
   }
-  setStatus(`Removed “${song.title}”.`);
+
+  // The server hands back the row it removed, chart and all, so putting it back
+  // is one request rather than a rebuild from the copy this page happens to hold.
+  const data = await response.json().catch(() => ({}));
+  const removed = data.song ?? song;
+  setStatus(`Removed “${removed.title}”.`);
+  offerUndo(removed);
   await loadSongs();
   await reloadSetlists();
+}
+
+// Undo sits in the status line beside the message, so it is where the eye
+// already is after a delete, and it goes away with the next message.
+function offerUndo(song) {
+  const button = makeButton('Undo', 'secondary', `Put “${song.title}” back`);
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    setStatus(`Putting “${song.title}” back…`, 'busy');
+
+    try {
+      const response = await fetch('/api/songs/restore', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ song }),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        setStatus(data.error ?? 'Could not put that song back.', 'error');
+        return;
+      }
+
+      await loadSongs();
+      await reloadSetlists();
+      setStatus(`Put “${data.song.title}” back.`, 'success');
+    } catch {
+      setStatus('Could not reach the server. Try again.', 'error');
+    }
+  });
+
+  status.append(' ', button);
 }
 
 // Swap a row for inputs so a wrong or missing artist/key/BPM can be corrected.
@@ -705,6 +752,9 @@ const matchesFilter = song => {
   if (song.artist.toLowerCase().includes(raw)) return true;
   if (song.key && song.key.toLowerCase().includes(raw)) return true;
   if (song.notes && song.notes.toLowerCase().includes(raw)) return true;
+  // The chart is the band's own lyrics with the chords above them, so a line
+  // remembered from the words finds the song. The chords come along with it.
+  if (song.lyrics && song.lyrics.toLowerCase().includes(raw)) return true;
 
   // A bare number is a tempo, matched exactly so "90" does not also return 190.
   const tempo = raw.replace(/\s*bpm$/, '').trim();
@@ -822,6 +872,9 @@ function offerManualAdd(title) {
 // per song, stored as typed: the spaces are what hold a chord over the right
 // word, so nothing here reformats, wraps or re-indents it.
 let chartSong = null;
+// What the chart looked like when it opened, so closing can tell an untouched
+// one from typing that would be thrown away. A chart can be an evening's work.
+let chartSaved = '';
 
 function setChartStatus(message, tone = 'info') {
   chartStatus.textContent = message;
@@ -832,6 +885,7 @@ function openChart(song) {
   chartSong = song;
   chartHeading.textContent = song.title;
   chartText.value = song.lyrics ?? '';
+  chartSaved = chartText.value;
   chartPrint.href = `/api/songs/${song.id}/chart`;
   setChartStatus('');
   chartSave.disabled = false;
@@ -839,23 +893,39 @@ function openChart(song) {
   chartText.focus();
 }
 
-function closeChart() {
-  chartSong = null;
-  if (chartDialog.open) chartDialog.close();
+// Dirty means a chart is open with something typed into it that is not saved —
+// exactly the case where closing would cost the band an evening's work.
+function chartIsDirty() {
+  return Boolean(chartSong) && chartText.value !== chartSaved;
 }
 
-// Escape closes the dialog without going through closeChart, so the song is
-// dropped there too rather than left behind for the next open.
+// Every way out but saving comes through here, so the warning is written once.
+function requestCloseChart() {
+  if (chartIsDirty() && !window.confirm('Close without saving the changes to this chart?')) return;
+  chartDialog.close();
+}
+
+// The dialog is reset in one place, whichever way it was closed — this, the
+// backdrop, Cancel, Escape or a save.
 chartDialog.addEventListener('close', () => {
   chartSong = null;
+  chartSaved = '';
+});
+
+// Escape closes a <dialog> on its own, so it is held back and sent through the
+// same check rather than being allowed to throw the work away.
+chartDialog.addEventListener('cancel', event => {
+  if (!chartIsDirty()) return;
+  event.preventDefault();
+  requestCloseChart();
 });
 
 // A click on the backdrop lands on the dialog itself, outside the form.
 chartDialog.addEventListener('click', event => {
-  if (event.target === chartDialog) closeChart();
+  if (event.target === chartDialog) requestCloseChart();
 });
 
-chartCancel.addEventListener('click', closeChart);
+chartCancel.addEventListener('click', requestCloseChart);
 
 chartForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -889,7 +959,7 @@ chartForm.addEventListener('submit', async event => {
     if (button) button.classList.toggle('has-chart', Boolean(data.song.lyrics));
 
     setStatus(`Saved the chart for “${song.title}”.`, 'success');
-    closeChart();
+    chartDialog.close();
   } catch {
     setChartStatus('Could not reach the server. Try again.', 'error');
     chartSave.disabled = false;
@@ -980,6 +1050,7 @@ function renderExport() {
   exportTxt.href = `${base}?format=txt`;
   exportCsv.href = `${base}?format=csv`;
   exportPrint.href = `${base}?format=print`;
+  exportCharts.href = `${base}?format=charts`;
 }
 
 function renderSetlist() {

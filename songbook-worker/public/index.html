@@ -53,12 +53,14 @@
       <p id="summary" class="summary"></p>
 
       <div class="table-tools">
-        <label class="sr-only" for="search">Search songs by title, artist, key, BPM or notes</label>
+        <label class="sr-only" for="search"
+          >Search songs by title, artist, key, BPM, notes or chart</label
+        >
         <input
           id="search"
           class="search"
           type="search"
-          placeholder="Search title, artist, key, BPM or notes"
+          placeholder="Search title, artist, key, BPM, notes or chart"
           autocomplete="off"
           maxlength="100"
         />
@@ -144,6 +146,10 @@
           <a id="export-csv" class="button" href="#" download>Download .csv</a>
           <a id="export-print" class="button" href="#" target="_blank" rel="noopener"
             >Print or save as PDF</a
+          >
+          <!-- The set's charts as one job, a song to a page. -->
+          <a id="export-charts" class="button" href="#" target="_blank" rel="noopener"
+            >Print charts</a
           >
         </div>
 
