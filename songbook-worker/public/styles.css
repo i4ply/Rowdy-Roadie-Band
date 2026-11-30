@@ -393,6 +393,13 @@ td.notes {
   width: 10rem;
 }
 
+/* Key, tempo and the date all sort and read right-aligned; the date cell is the
+   one that had no class to say so, which left its heading sitting to the right
+   of its own dates. */
+td.added-cell {
+  text-align: right;
+}
+
 .notes-head {
   white-space: nowrap;
 }
