@@ -938,6 +938,26 @@ td.actions button.chart.has-chart {
 
 /* Card list on narrower windows ------------------------------------------ */
 
+/* Just past the breakpoint the eight columns are at their tightest, and the
+   artist column is the one that gives: names like "Counting Crows" broke in
+   two while the notes had room to spare. Trimming the cell padding buys back
+   that room, and a floor under the artist column keeps short names on one line.
+   Neither touches the note column's width, so the longest note stays at three
+   lines. Long names — "Tom Petty and the Heartbreakers" — still wrap, which is
+   what should give way here. */
+@media (min-width: 84.0625rem) {
+  th,
+  td {
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+  }
+
+  th:nth-child(2),
+  td:nth-child(2) {
+    min-width: 9rem;
+  }
+}
+
 /* A window narrower than this is not wide enough for eight columns plus a note
    column wide enough to read: the note would be squeezed into a tall ribbon.
    Below it the song list becomes one card per song instead of a table that
